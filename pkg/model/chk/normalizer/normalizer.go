@@ -337,10 +337,11 @@ func (n *Normalizer) normalizeReconcile(reconcile *chi.ChiReconcile) *chi.ChiRec
 	// No normalization yet
 
 	// Runtime
-	// No normalization yet
+	reconcile.InheritRuntimeFrom(chop.Config().Reconcile.Runtime)
 
 	// Host
-	// No normalization yet
+	reconcile.InheritHostFrom(chop.Config().Reconcile.Host)
+
 	return reconcile
 }
 
@@ -543,6 +544,12 @@ func (n *Normalizer) normalizeClusterStage1(cluster *chk.Cluster) *chk.Cluster {
 
 // normalizeClusterStage2 normalizes cluster and returns deployments usage counters for this cluster
 func (n *Normalizer) normalizeClusterStage2(cluster *chk.Cluster) *chk.Cluster {
+	// Inherit reconcile settings from top-level spec.reconcile
+	if n.req.GetTarget().GetSpecT().Reconcile != nil {
+		cluster.Reconcile.Runtime = cluster.Reconcile.Runtime.MergeFrom(n.req.GetTarget().GetSpecT().Reconcile.Runtime, chi.MergeTypeFillEmptyValues)
+		cluster.Reconcile.Host = cluster.Reconcile.Host.MergeFrom(n.req.GetTarget().GetSpecT().Reconcile.Host)
+	}
+
 	// Inherit from .spec.configuration.files
 	cluster.InheritFilesFrom(n.req.GetTarget())
 	// Inherit from .spec.defaults

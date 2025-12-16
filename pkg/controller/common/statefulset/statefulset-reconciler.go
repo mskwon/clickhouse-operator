@@ -84,6 +84,22 @@ func (r *Reconciler) prepareDesiredStatefulSet(host *api.Host, shutdown bool) {
 	host.Runtime.DesiredStatefulSet = r.task.Creator().CreateStatefulSet(host, shutdown)
 }
 
+func (r *Reconciler) prepareStsReconcileOptsWaitSection(host *api.Host, opts *ReconcileOptions) *ReconcileOptions {
+	if host.GetCluster().GetReconcile().Host.Wait.Probes.GetStartup().IsTrue() {
+		opts = opts.SetWaitUntilStarted()
+		r.a.V(1).
+			M(host).F().
+			Warning("Setting option SetWaitUntilStarted ")
+	}
+	if host.GetCluster().GetReconcile().Host.Wait.Probes.GetReadiness().IsTrue() {
+		opts = opts.SetWaitUntilReady()
+		r.a.V(1).
+			M(host).F().
+			Warning("Setting option SetWaitUntilReady")
+	}
+	return opts
+}
+
 // getStatefulSetStatus gets StatefulSet status
 func (r *Reconciler) getStatefulSetStatus(host *api.Host) types.ObjectStatus {
 	new := host.Runtime.DesiredStatefulSet
@@ -164,6 +180,7 @@ func (r *Reconciler) ReconcileStatefulSet(
 		common.DumpStatefulSetDiff(host, host.Runtime.CurStatefulSet, newStatefulSet)
 	}
 
+	opts = r.prepareStsReconcileOptsWaitSection(host, opts)
 	switch {
 	case opts.ForceRecreate():
 		// Force recreate prevails over all other requests
@@ -435,6 +452,7 @@ func (r *Reconciler) doUpdateStatefulSet(
 		log.V(2).M(host).F().Info("no generation change")
 		return nil
 	}
+	host.Runtime.CurStatefulSet = updatedStatefulSet
 
 	log.V(1).M(host).F().Info("generation change %d=>%d", oldStatefulSet.Generation, updatedStatefulSet.Generation)
 

@@ -99,6 +99,9 @@ func (p *HostObjectsPoller) WaitHostStatefulSetReady(ctx context.Context, host *
 			if sts == nil {
 				return false
 			}
+			if sts.Generation < host.Runtime.CurStatefulSet.Generation {
+				return false
+			}
 			_ = p.readyMarkDeleter.DeleteReadyMarkOnPodAndService(_ctx, host)
 			return k8s.IsStatefulSetReconcileCompleted(sts)
 		},

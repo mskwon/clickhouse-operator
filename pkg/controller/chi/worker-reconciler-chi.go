@@ -16,7 +16,6 @@ package chi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -61,6 +60,16 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *api.ClickHouseInstal
 	metrics.CHIReconcilesStarted(ctx, new)
 	startTime := time.Now()
 
+	reconcileCompleted := false
+	defer func() {
+		if reconcileCompleted {
+			metrics.CHIReconcilesCompleted(ctx, new)
+			metrics.CHIReconcilesTimings(ctx, new, time.Since(startTime).Seconds())
+		} else {
+			metrics.CHIReconcilesAborted(ctx, new)
+		}
+	}()
+
 	new = w.buildCR(ctx, new)
 
 	switch {
@@ -85,9 +94,6 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *api.ClickHouseInstal
 			Error("FAILED to reconcile CR %s, err: %v", util.NamespaceNameString(new), err)
 		err = common.ErrCRUDAbort
 		w.markReconcileCompletedUnsuccessfully(ctx, new, err)
-		if errors.Is(err, common.ErrCRUDAbort) {
-			metrics.CHIReconcilesAborted(ctx, new)
-		}
 	} else {
 		// Reconcile successful
 		// Post-process added items
@@ -102,8 +108,7 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *api.ClickHouseInstal
 		w.waitForIPAddresses(ctx, new)
 		w.finalizeReconcileAndMarkCompleted(ctx, new)
 
-		metrics.CHIReconcilesCompleted(ctx, new)
-		metrics.CHIReconcilesTimings(ctx, new, time.Since(startTime).Seconds())
+		reconcileCompleted = true
 	}
 
 	return nil

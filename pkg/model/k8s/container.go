@@ -15,7 +15,10 @@
 package k8s
 
 import (
+	"strings"
+
 	docker "github.com/novln/docker-parser"
+	dockerreference "github.com/novln/docker-parser/distribution/reference"
 	core "k8s.io/api/core/v1"
 
 	"github.com/altinity/clickhouse-operator/pkg/apis/common/types"
@@ -129,6 +132,31 @@ func ContainerGetImageTag(container *core.Container) (string, bool) {
 	if container == nil {
 		return "", false
 	}
+
+	// --- Handle digest-pinned images ---
+	// Preserve the release tag in references such as
+	// "clickhouse/clickhouse-server:25.9.2.1-alpine@sha256:..." because
+	// docker-parser's high-level Tag() only returns the digest for canonical refs.
+	if strings.Contains(container.Image, "@") {
+		// Strip schemes here to preserve docker-parser's existing behavior for
+		// inputs such as "https://registry.example/clickhouse-server:tag@sha256:...".
+		image := strings.TrimPrefix(strings.TrimPrefix(container.Image, "http://"), "https://")
+		ref, err := dockerreference.Parse(image)
+		if err != nil {
+			return "", false
+		}
+		if tagged, ok := ref.(dockerreference.NamedTagged); ok {
+			// Keep latest@digest unknown, as docker.Parse does, rather than
+			// treating it as MaxVersion() without knowing the binary version.
+			if strings.EqualFold(tagged.Tag(), "latest") {
+				return "", false
+			}
+			return tagged.Tag(), true
+		}
+		// A digest-only reference has no semantic version-bearing tag.
+		return "", false
+	}
+
 	parts, err := docker.Parse(container.Image)
 	if err != nil {
 		return "", false

@@ -155,6 +155,7 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *api.ClickHouseInstal
 		// Post-process added items
 		if util.IsContextDone(ctx) {
 			log.V(1).Info("Reconcile is aborted. CR post-process: %s ", new.GetName())
+			metrics.CRReconcilesCompleted(ctx, new)
 			return nil
 		}
 
